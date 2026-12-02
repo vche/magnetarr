@@ -9,7 +9,7 @@ function handlePageAction(tabInfo) {
     } else {
       browser.action.disable(tabInfo.tabId);
     }
-  });    
+  });
 }
 
 // Register our page parser when a tab gets activated and when a page gets loaded

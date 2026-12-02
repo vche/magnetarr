@@ -1,5 +1,11 @@
 import * as browser from 'webextension-polyfill';
 
+export const CliArrTypes = {
+    Sonarr: "sonarr",
+	Radarr: "radarr",
+	Holyarrs: "holyarrs",
+}
+
 export const ItemTypes = {
     Unknown: null,
 	Movie: "movie",
@@ -20,21 +26,46 @@ export class Item {
         this.imdbid = imdbid;
     }
 
+        getYear() {
+        if (this.properties) return this.properties.year;
+    }
+
+    getOverview() {
+        if (this.properties) return this.properties.overview;
+    }
+
+    getTitle() {
+        if (this.properties) {
+            if (this.properties.name) {
+                return this.properties.name;
+            }
+            else if (this.properties.title) {
+                return this.properties.title;
+            }
+        }
+    }
+
     getPosterUrl() {
-        if (this.properties && this.properties.images) {
-            for (var i = 0; i < this.properties.images.length; i++) {
-                if (this.properties.images[i].coverType === "poster") {
-                    return this.properties.images[i].remoteUrl;
-                 }
+        if (this.properties) {
+            if (this.properties.poster) {
+                return this.properties.poster;
+            }
+            else if (this.properties.images) {
+                for (var i = 0; i < this.properties.images.length; i++) {
+                    if (this.properties.images[i].coverType === "poster") {
+                        return this.properties.images[i].remoteUrl;
+                    }
+                }
             }
         }
     }
 }
 
 export class Server {
-	constructor (name, default_port=0) {
+	constructor (name, default_port=0, supported_types =[]) {
 		this.name = name;
-		this.default_port = default_port;
+        this.default_port = default_port;
+        this.supported_types = supported_types;
         this.setConfig();
 	}
 
@@ -61,10 +92,31 @@ export class Server {
         // Set server preferences
         this.monitored = server_settings.preferences.monitored || true ;
         this.profileid = server_settings.preferences.qualityProfileId || "" ;
-        this.auxinfo = server_settings.preferences.auxInfo || "" ;
-        this.folder = server_settings.preferences.folder || "" ;
+        this.auxinfo = server_settings.preferences.auxInfo || "";
+        // reset settings in case it's not a dict, to be backward compliant
+        if (server_settings.preferences.folder && server_settings.preferences.folder.constructor != Object) server_settings.preferences.folder = null;
+        this.folder = server_settings.preferences.folder || {"movie": "", "serie": ""};
         this.profiles = [];
         this.folders = [];
+    }
+
+    getDefaultFolder(itemtype) {
+        return this.folder[itemtype] || "";
+    }
+    setDefaultFolder(itemtype, folder) {
+        this.folder[itemtype] = folder;
+    }
+
+    getSupportedTypes() {
+        return this.supported_types;
+    }
+
+    getFoldersList(itemtype) {
+        return this.folders;
+    }
+
+    getProfileList(itemtype) {
+        return this.profiles;
     }
 
     // Get the server config dictionary
@@ -98,8 +150,11 @@ export class Server {
         this.setConfig(items[this.name]);
         console.debug(`Loaded ${this.name} config: ${JSON.stringify(this.getConfig())}`);
 
-        if (loadProfiles) { this.profiles = await this.getProfiles(); }
-        if (loadFolders) { this.folders = await this.getFolders(); }
+        // Only loads dynamic info if server is enabled
+        if (this.enabled) {
+            if (loadProfiles) { this.profiles = await this.getProfiles(); }
+            if (loadFolders) { this.folders = await this.getFolders(); }
+        }
 
         return items;
     }
@@ -153,7 +208,7 @@ export class Server {
 
             if (res.status >= 400) throw new Error(`${res.status} (${res.statusText})`)
             data = await res.json();
-            // console.debug(`Request to ${url}: ${res.status}`); console.log(data);
+            console.debug(`Request to ${url}: ${res.status}`); console.log(data);
 
             return data;
         } catch (error) {
@@ -181,12 +236,13 @@ export class Server {
     // Look for an item based on info provided (id and/or slug), fetch and fill other info (exists, properties)
     async getItemInfo(item) {
         var itemsFound = [];
+        // Get the whole list of items in the server library
         const itemlist = await this.getItemList();
 
-        // Query for item info
+        // Query for item info via the server
         const results = await this.lookupItem(item);
 
-        // Create a result list
+        // Build a list of all results, verifying if they exist in the library
         for (var i = 0; i < results.length; i++) {
             var newitem = new Item(
                 item.itemtype,
@@ -202,8 +258,8 @@ export class Server {
             itemsFound.push(newitem);
         }
 
-        console.log("Matches found: " + itemsFound.length)
-        console.log(itemsFound)
+        console.debug("Matches found: " + itemsFound.length)
+        console.debug(itemsFound)
         return itemsFound;
     }
 
@@ -239,9 +295,156 @@ export class Server {
     }
 }
 
+export class Holyarrs extends Server {
+	constructor () {
+        super(CliArrTypes.Holyarrs, 6262, [ItemTypes.Movie, ItemTypes.Serie])
+    }
+
+    async test() {
+        const testurl = "/api/v1/health";
+        const data = await this.get(testurl);
+    }
+
+    // map itemtype to a holyarrs kind
+    getItemTypeKind(itemtype, defaultval=null) {
+        if (itemtype === ItemTypes.Movie) {
+            return "movie";
+        }
+        else if (itemtype === ItemTypes.Serie) {
+            return "show";
+        }
+        else {
+            return defaultval;
+        }
+    }
+
+    // map a holyarrs kind to an item type
+    getKindItemType(kind, defaultval=null) {
+        if (kind === "movie") {
+            return ItemTypes.Movie;
+        }
+        else if (kind === "show") {
+            return ItemTypes.Serie;
+        }
+        else {
+            return defaultval;
+        }
+    }
+
+    getItemUrl(item) { return this.getUrl() + "/library" + ((item) ? `/${item.itemslug}` : "") }
+    getItemPath(item=null) { return "/api/v1/titles" + ((item) ? `/${item.itemslug}` : ""); }
+    getProfileUrlPath() { return "/api/v1/pick-rules";}
+    getFolderUrlPath() { return "/api/v1/library-folders"; }
+    getLookupKeys(itemtype) {return itemtype == ItemTypes.Serie ? ["shows", "shows"]: ["titles", "movies"]}
+
+    getFoldersList(itemtype) {
+        return this.folders.filter(f=> {return f.kind === this.getItemTypeKind(itemtype, f.kind)})
+    }
+
+    getProfileList(itemtype) {
+        console.log(this.profiles)
+        return this.profiles.filter(f=> {return f.kinds && f.kinds.includes(this.getItemTypeKind(itemtype, f.kinds[0]))})
+    }
+
+    async getProfiles() {
+        const result = await super.getProfiles();
+        return result.pick_rules
+    }
+
+    async getFolders() {
+        //{"id":1,"path":"/tv","kind":"show","label":"tv","default_pick_rules_id":null,
+        // "free_space":3667044175872,"health":"ok","health_reason":"",
+        // "health_checked_at":"2026-11-30T04:55:14.086950789Z",
+        // "copies_expected":false,"new_title_tags":[],
+        // "only_tagged_sources":false,"new_title_audio":[],"look_only":false,"flat":false}
+        //id name:path
+        //build per kind.
+        const result = await this.get(this.getFolderUrlPath());
+        return result.library_folders.map(f=> ({id: f.id, name: f.path, kind: f.kind}));
+    }
+
+    getAuxInfoValues() {
+        // TODO: {"release_gate":"released","gate_delay_days":0,"bulk_search_respects_gate":true}
+        // const result = await this.get("/api/v1/settings/release-gate");
+        return [
+            {name: "Released", id: "released"},
+          ];
+    }
+
+    // Look for an item based on info provided (id and/or slug), fetch and fill other info (exists, properties)
+    async getItemInfo(item) {
+        var itemsFound = [];
+        console.log("pipo ra popp");
+
+        // Query for item info via the server
+        const results = await this.lookupItem(item);
+        console.log(results);
+
+        // Build a list of all results, verifying if they exist in the library
+        for (var i = 0; i < results.length; i++) {
+            var newitem = new Item(
+                item.itemtype,
+                results[i].ids.imdb,
+                results[i].ids.tvdb,
+                // results[i].ids.tmdb,
+                results[i].title_id,
+                results[i].title_id?true:false,
+                results[i],
+                item.provider,
+                item.server
+            );
+            itemsFound.push(newitem);
+        }
+
+        console.debug("Matches found: " + itemsFound.length)
+        console.debug(itemsFound)
+        return itemsFound;
+    }
+
+    buildItemDict(item) {
+        return {
+            "id": item.imdbid ? `imdb:${item.imdbid}` : item.tvdbid ? `tvdb:${item.tvdbid}` : '',
+            "follow": item.server.monitored,
+            "library_folder_id": parseInt(item.server.getDefaultFolder(item.itemtype)),
+            "pick_rules_id": parseInt(item.server.profileid),
+            "release_gate": item.server.auxinfo,
+            "keep_up_to_date":true,
+            "search_on_add": true,
+            "more_versions": [],
+            "tags": []
+        };
+    }
+    buildLookupTerm(item) {
+      // Also supports now tmdb as well + apis /lookup/imdb /lookup/tmdb
+        if (item.imdbid) return "imdb%3A" + item.imdbid;
+        if (item.tmdbid) return "tmdb%3A" + item.tmdbId;
+        if (item.tvdbid) return "tvdb%3A" + item.tvdbid;
+
+        // when using item slug, we'll get several results in lookup
+        if (item.itemslug) return encodeURI(item.itemslug);
+        return null;
+    }
+    async lookupItem(item) {
+        const [apiKey, resKey] = this.getLookupKeys(item.itemtype);
+        const result = await this.get(`/api/v1/${apiKey}/lookup`, null, "term=" + this.buildLookupTerm(item));
+        return result[resKey];
+    }
+    async addItem(item) {
+        const newItem = this.buildItemDict(item);
+        const [apiKey, resKey] = this.getLookupKeys(item.itemtype);
+        await this.post(`/api/v1/${apiKey}`, newItem);
+    }
+}
+
 export class Radarr extends Server {
 	constructor () {
-        super("radarr", 7878)
+        super(CliArrTypes.Radarr, 7878, [ItemTypes.Movie])
+    }
+
+    async test() {
+        const testurl = "/api/v3/system/status";
+        const data = await this.get(testurl);
+        console.log(`Detected ${data.appName} ${data.version}`);
     }
 
     getItemUrl(item) { return this.getUrl() + "/movie" + ((item) ? `/${item.itemslug}` : "") }
@@ -287,7 +490,13 @@ export class Radarr extends Server {
 
 export class Sonarr extends Server {
 	constructor () {
-        super("sonarr", 8989)
+        super(CliArrTypes.Sonarr, 8989, [ItemTypes.Serie])
+    }
+
+    async test() {
+        const testurl = "/api/v3/system/status";
+        const data = await this.get(testurl);
+        console.log(`Detected ${data.appName} ${data.version}`);
     }
 
     getItemUrl(item) { return this.getUrl() + "/series" + ((item) ? `/${item.itemslug}` : "") }
@@ -368,11 +577,45 @@ export class Sonarr extends Server {
 	// 	});
 	// }
 
+const ItemHandler = {};
 const ServerList = {};
-ServerList[ItemTypes.Movie] = new Radarr();
-ServerList[ItemTypes.Serie] = new Sonarr();
+ServerList[CliArrTypes.Radarr] = new Radarr();
+ServerList[CliArrTypes.Sonarr] = new Sonarr();
+ServerList[CliArrTypes.Holyarrs] = new Holyarrs();
 
-// Find a provider matching this url
-export function getServerForType(type) {
-    return ServerList[type];
+// Initialize handlers
+for (const name in ServerList) {
+    const server = ServerList[name];
+    server.loadConfig(true, true).then(() => {
+        if (server.enabled) {
+            registerServer(server);
+        }
+    })
+}
+
+// Get the server of the specified kind
+export function getServer(serverkind) {
+    return ServerList[serverkind];
+}
+
+// Register a server for all its supported types
+export function registerServer(server) {
+    server.getSupportedTypes().forEach((itemtype) => setServerForType(itemtype, server));
+}
+
+// Set the server to use for this item type, and deregister old ones
+export function setServerForType(itemtype, server) {
+    const old_server = ItemHandler[itemtype];
+    if (old_server) {
+        old_server.enabled = false;
+        old_server.saveConfig().then()
+        console.log(`Server ${old_server.name} disabled and deregistered for for ${itemtype}`)
+    }
+    ItemHandler[itemtype] = server;
+    console.log(`Server ${server.name} registered for ${itemtype}`)
+}
+
+// Find a provider matching this item type
+export function getServerForType(itemtype) {
+    return ItemHandler[itemtype];
 }

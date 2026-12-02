@@ -1,6 +1,6 @@
 {
   "name": "magnetarr",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "private": true,
   "devDependencies": {
     "@types/chrome": "^0.2.9",
@@ -15,6 +15,7 @@
     "@mui/material": "^9.4.0",
     "parcel": "^2.16.4",
     "parcel-plugin-static-files-copy": "^2.6.0",
+    "puppeteer": "^25.19.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "webextension-polyfill": "^0.12.0"
@@ -57,5 +58,9 @@
       "src/"
     ],
     "ext": "js,ts,tsx,css,json,html,png"
+  },
+  "allowScripts": {
+    "puppeteer@25.19.0": true,
+    "puppeteer@3.3.0": true
   }
 }

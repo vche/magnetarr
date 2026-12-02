@@ -18,7 +18,7 @@ class CliApi {
             try {
                 this.token = res.data.token;
             } catch (error) {
-                console.log(`Error logging to tvdb api: ${error}`);
+                console.log(`Error logging to api: ${error}`);
             }
         }
         else console.log("Can't login, no login url specified")

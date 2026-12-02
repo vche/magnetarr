@@ -1,13 +1,14 @@
 /* global chrome */
 
 import * as React from 'react';
+import { Alert } from '@mui/material';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
-import { ItemTypes, getServerForType } from '../lib/server';
+import { CliArrTypes, getServer, registerServer } from '../lib/server';
 import './extension_settings.css';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
@@ -48,7 +49,7 @@ function tabProps(name) {
   };
 }
 
-function CliArrSettings( { itemtype } ) {
+function CliArrSettings( { clitype=null, allowauth=true, note=null } ) {
   const [server, setServer] = React.useState(null)
   const [invalidHost, setInvalidHost] = React.useState("")
   const [invalidPort, setInvalidPort] = React.useState("")
@@ -59,8 +60,9 @@ function CliArrSettings( { itemtype } ) {
   // Load config from settings for this server
   React.useEffect(() => {
     if (!server) {
-      const new_server = getServerForType(itemtype);
-      if (new_server) new_server.loadConfig().then((items) => { setServer(new_server);} );
+        const new_server = getServer(clitype);
+        // if (new_server) new_server.loadConfig().then((items) => { setServer(new_server);} );
+        if (new_server) setServer(new_server);
     }
   }, [server])
 
@@ -78,12 +80,14 @@ function CliArrSettings( { itemtype } ) {
       server.host = (host.charAt( host.length-1 ) == "/")?host.slice(0, -1):host;
       server.port = event.target.id_port.value;
       server.apikey = event.target.id_apikey.value;
-      server.user = event.target.id_user.value;
-      server.password = event.target.id_pass.value;
+      server.user = event.target.id_user?event.target.id_user.value:null;
+      server.password = event.target.id_pass?event.target.id_pass.value:null;
 
       // Test server object
-      const data = await server.get("/api/v3/system/status");
-      console.log(`Detected ${data.appName} ${data.version}`);
+      await server.test();
+
+      // Register this server as handler for the types it supports (will deregister others)
+      registerServer(server);
       server.enabled = true;
     }
     catch(error) {
@@ -126,7 +130,10 @@ function CliArrSettings( { itemtype } ) {
 
    return (
       <div>
-          {server && (
+           {note && (<Alert variant="outlined" severity="warning" sx={{ mb: 2 }}>
+             {note}
+           </Alert>)}
+           {server && (
             <form onSubmit={handleSubmit}>
                 {server.enabled?(
                   <Chip icon={<CheckCircleOutlineIcon />}  label="Enabled" color="success" variant="outlined" />
@@ -167,30 +174,32 @@ function CliArrSettings( { itemtype } ) {
                     size="small"
                 />
 
-                <Typography variant="caption" display="block" gutterBottom>
-                  Leave empty if no authentication
-                </Typography>
-                <Stack direction="row" spacing={1} sx={{ my: '10px' }}>
-                  <TextField id="id_user"
-                      label="User"
-                      variant="outlined"
-                      margin="normal"
-                      fullWidth
-                      autoComplete="username"
-                      defaultValue={server.user}
-                      size="small"
-                  />
-                  <TextField id="id_pass"
-                      label="Password"
-                      variant="outlined"
-                      margin="normal"
-                      type="password"
-                      fullWidth
-                      autoComplete="current-password"
-                      defaultValue={server.password}
-                      size="small"
-                  />
-                </Stack>
+                {allowauth && (<>
+                    <Typography variant="caption" display="block" gutterBottom>
+                      Leave empty if no authentication
+                    </Typography>
+                    <Stack direction="row" spacing={1} sx={{ my: '10px' }}>
+                      <TextField id="id_user"
+                          label="User"
+                          variant="outlined"
+                          margin="normal"
+                          fullWidth
+                          autoComplete="username"
+                          defaultValue={server.user}
+                          size="small"
+                      />
+                      <TextField id="id_pass"
+                          label="Password"
+                          variant="outlined"
+                          margin="normal"
+                          type="password"
+                          fullWidth
+                          autoComplete="current-password"
+                          defaultValue={server.password}
+                          size="small"
+                      />
+                    </Stack>
+                </>)}
 
                 <Button type="submit" >
                     Apply
@@ -222,13 +231,21 @@ export default function ExtensionSettings() {
           <Tabs value={value} onChange={handleChange}>
             <Tab label="Sonarr" {...tabProps("sonarr")} />
             <Tab label="Radarr" {...tabProps("radarr")} />
+            <Tab label="Holyarrs" {...tabProps("holyarrs")} />
           </Tabs>
         </Box>
         <CustomTabPanel selected={value} name="sonarr">
-          <CliArrSettings itemtype={ItemTypes.Serie} />
+          <CliArrSettings clitype={CliArrTypes.Sonarr} />
         </CustomTabPanel>
         <CustomTabPanel selected={value} name="radarr">
-          <CliArrSettings itemtype={ItemTypes.Movie} />
+          <CliArrSettings clitype={CliArrTypes.Radarr} />
+        </CustomTabPanel>
+        <CustomTabPanel selected={value} name="holyarrs">
+            <CliArrSettings
+                clitype={CliArrTypes.Holyarrs}
+                allowauth={false}
+                note="Hollyarrs will disable sonarr and radarr"
+            />
         </CustomTabPanel>
       </Box>
     </ThemeProvider>

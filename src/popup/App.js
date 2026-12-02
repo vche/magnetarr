@@ -80,9 +80,10 @@ function ItemAdd({item, seterror}) {
     const formData = new FormData(event.target);
     item.server.profileid = formData.get("sel_quality");
     item.server.auxinfo = formData.get("sel_auxinfo");
-    item.server.folder = formData.get("sel_folder");
+    item.server.setDefaultFolder(item.itemtype, formData.get("sel_folder"));
+      console.log("pipo::::" + formData.get("sel_folder"))
     item.server.monitored = (formData.get("switch_monitored") == "on")?true:false;
-    item.server.saveConfig().then(() => {console.log("server config updated")});
+    item.server.saveConfig().then(() => {console.debug("server config updated")});
 
     setLoading(true);
     item.server.addItem(item).then(() => {
@@ -95,6 +96,7 @@ function ItemAdd({item, seterror}) {
       setLoading(false);
     });
   }
+  console.log(`pipo pipopipo ${item.server.getDefaultFolder(item.itemtype)}`)
 
   return (
     <Box sx={{ ...borderStyles, display: 'flex', flexDirection: 'column', mt: 0, mb: 2}}>
@@ -129,7 +131,7 @@ function ItemAdd({item, seterror}) {
             name = "sel_quality"
             tip = {`Required quality profile for this ${item.itemtype}`}
             label = "Quality profile"
-            values = {item.server.profiles}
+            values = {item.server.getProfileList(item.itemtype)}
             defaultval = {item.server.profileid}
           />
 
@@ -137,8 +139,8 @@ function ItemAdd({item, seterror}) {
             name = "sel_folder"
             tip = {`Folder where to import the ${item.itemtype}`}
             label = "Import folder"
-            values = {item.server.folders}
-            defaultval = {item.server.folder}
+            values = {item.server.getFoldersList(item.itemtype)}
+            defaultval = {item.server.getDefaultFolder(item.itemtype)}
           />
         </FormGroup>
 
@@ -162,9 +164,12 @@ function ItemContent({item}) {
 
   const char = 85;
   var shortcontent = "";
-  if (item && item.properties.overview && (item.properties.overview.length > char)) {
-    const last = item.properties.overview.substr(0, char).lastIndexOf(' ');
-    shortcontent = item.properties.overview.substr(0, last) + ' (...)';
+  if (item) {
+      const overview = item.getOverview();
+        if (overview && (overview.length > char)) {
+            const last = overview.substr(0, char).lastIndexOf(' ');
+            shortcontent = overview.substr(0, last) + ' (...)';
+        }
   }
 
   return (
@@ -173,21 +178,21 @@ function ItemContent({item}) {
         component="img"
         sx={{ display: 'flex', width: 100, height: 150 }}
         image={item.getPosterUrl()}
-        alt={`Poster for ${item.properties.title}`}
+        alt={`Poster for ${item.getTitle()}`}
       />
       <CardContent>
         <Typography component="div" variant="h6" sx={{ display: 'flex'}}>
-          {item.properties.title}
+          {item.getTitle()}
         </Typography>
         <Typography variant="subtitle1" color="text.secondary" component="div" sx={{ display: 'flex'}}>
-        {`(${item.properties.year})`}
+        {`(${item.getYear()})`}
         </Typography>
         <Typography variant="caption" color="text.secondary" component="div"
           className={shortOverview?'truncText':'fullText'}
           onClick={() => {setShortOverview(!shortOverview)}}
           sx={{ display: 'flex' }}
         >
-          {shortOverview ? `${shortcontent}` : `${item.properties.overview}` }
+          {shortOverview ? `${shortcontent}` : `${item.getOverview()}` }
         </Typography>
       </CardContent>
     </Box>
@@ -232,7 +237,7 @@ function ItemHeader({ item, items, change }) {
                     onChange={handleChange}
                 >
                     {items.map((val, idx) => (
-                    <MenuItem value={idx}>{val.properties.title} ({val.properties.year})</MenuItem>
+                    <MenuItem value={idx}>{val.getTitle} ({val.getYear})</MenuItem>
                     ))}
                 </Select>
                 </FormControl>
@@ -259,14 +264,13 @@ export default function App() {
         item.server = server;
         // console.log(`Found: ${item.imdbid}/${item.tvdbid}, type: ${item.itemtype}, server: ${server.name}`);
 
-        // Load config, and check if ther server is enabled before notifying the ui
-        await server.loadConfig(true, true);
+        // Check if the server is enabled before notifying the ui
         if (! server.enabled) { throw Error("Server not enabled, make sure to configure it."); }
 
         // Querying the item id to get info
         return await server.getItemInfo(item);
       }
-      else { console.log(item); throw Error("No server found for item type " + item.itemtype); }
+      else { console.log(item); throw Error("No server found for " + item.itemtype); }
     }
     else throw Error("No provider found matching url, nothing to do " + targetUrl);
   }
@@ -298,7 +302,6 @@ export default function App() {
     setTimeout(function() {
       setErrorText("")
     }, timeout);
-
   }
 
   return (
