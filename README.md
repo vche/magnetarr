@@ -1,6 +1,6 @@
 # Magnetarr
 
-Browser extension for adding movies to [Radarr](https://radarr.video) or Series' to [Sonarr](https://sonarr.tv). Inspired by [Pulsarr](https://github.com/roboticsound/Pulsarr), completely rewritten in react.
+Browser extension for adding movies to [Radarr](https://radarr.video), Series' to [Sonarr](https://sonarr.tv), or both to [Holyarrs](https://holyarrs.com/). Inspired by [Pulsarr](https://github.com/roboticsound/Pulsarr), completely rewritten in react.
 Supports:
 - [imdb.com](https://www.imdb.com)
 - [thetvdb.com](https://www.thetvdb.com/)
@@ -56,7 +56,7 @@ npm run dev
 ```
 
 ## References
-- [Pulsarr](https://github.com/roboticsound/Pulsarr)
+- [Holyarrs](https://github.com/HolyArrs/HolyArrs/)
 - [Radarr](https://github.com/Radarr/Radarr)
 - [Sonarr](https://github.com/Sonarr/Sonarr)
 - [Parcel](https://parceljs.org)
