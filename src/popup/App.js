@@ -81,7 +81,6 @@ function ItemAdd({item, seterror}) {
     item.server.profileid = formData.get("sel_quality");
     item.server.auxinfo = formData.get("sel_auxinfo");
     item.server.setDefaultFolder(item.itemtype, formData.get("sel_folder"));
-      console.log("pipo::::" + formData.get("sel_folder"))
     item.server.monitored = (formData.get("switch_monitored") == "on")?true:false;
     item.server.saveConfig().then(() => {console.debug("server config updated")});
 
@@ -96,7 +95,6 @@ function ItemAdd({item, seterror}) {
       setLoading(false);
     });
   }
-  console.log(`pipo pipopipo ${item.server.getDefaultFolder(item.itemtype)}`)
 
   return (
     <Box sx={{ ...borderStyles, display: 'flex', flexDirection: 'column', mt: 0, mb: 2}}>

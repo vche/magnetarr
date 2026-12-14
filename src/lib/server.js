@@ -374,7 +374,6 @@ export class Holyarrs extends Server {
     // Look for an item based on info provided (id and/or slug), fetch and fill other info (exists, properties)
     async getItemInfo(item) {
         var itemsFound = [];
-        console.log("pipo ra popp");
 
         // Query for item info via the server
         const results = await this.lookupItem(item);
@@ -468,7 +467,7 @@ export class Radarr extends Server {
             "images": item.properties.images,
             "tmdbid": item.properties.tmdbId,
             "imdbId": item.properties.imdbId,
-            "rootFolderPath": item.server.folder,
+            "rootFolderPath": item.server.getDefaultFolder(item.itemtype),
             "monitored": item.server.monitored,
             "minimumAvailability": item.server.auxinfo,
             "addOptions": {
@@ -515,7 +514,7 @@ export class Sonarr extends Server {
             "titleSlug": item.properties.titleSlug,
             "images": item.properties.images,
             "tvdbId": item.properties.tvdbId,
-            "rootFolderPath": item.server.folder,
+            "rootFolderPath": item.server.getDefaultFolder(item.itemtype),
             "monitored": item.server.monitored,
             "addOptions": {
                 "ignoreEpisodesWithFiles": false,

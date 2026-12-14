@@ -1,6 +1,6 @@
 {
   "name": "magnetarr",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "devDependencies": {
     "@types/chrome": "^0.2.9",
